@@ -1,96 +1,173 @@
+"""Tkinter ile yazilmis kucuk bir hesap makinesi."""
 
-import tkinter as tr
+import ast
+import operator
 
-form = tr.Tk()
-form.title("Hesap Makinesi")
-form.geometry("300x450")
-
-
-giris_ekrani = tr.Frame(form)
-giris_ekrani.place(relx=0, rely=0, relwidth=1, relheight=1)
-
-makine_ekrani = tr.Frame(form)
-
-def baslat():
-    giris_ekrani.place_forget()
-    makine_ekrani.place(relx=0, rely=0, relwidth=1, relheight=1)
+ISLEMLER = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+}
+EN_FAZLA_KARAKTER = 60
 
 
-btn_baslat = tr.Button(giris_ekrani, text="BASLAT", command=baslat, font=("Arial", 14), padx=20, pady=10)
-btn_baslat.place(relx=0.5, rely=0.5, anchor="center")
+def hesapla(metin):
+    """Dort islem ve parantez iceren metni hesaplar.
 
-
-for i in range(4):
-    makine_ekrani.grid_columnconfigure(i, weight=1)
-for i in range(6): 
-    makine_ekrani.grid_rowconfigure(i, weight=1)
-
-def buton1():
-    ekran.insert(tr.END,"1")
-def buton2():
-    ekran.insert(tr.END,"2")
-def buton3():
-    ekran.insert(tr.END,"3")
-def buton4():
-    ekran.insert(tr.END,"4")
-def buton5():
-    ekran.insert(tr.END,"5")
-def buton6():
-    ekran.insert(tr.END,"6")
-def buton7():
-    ekran.insert(tr.END,"7")
-def buton8():
-    ekran.insert(tr.END,"8")
-def buton9():
-    ekran.insert(tr.END,"9")
-def buton0():
-    ekran.insert(tr.END,"0")
-def butonplus():
-    ekran.insert(tr.END,"+")
-def butoneksi():
-    ekran.insert(tr.END,"-")
-def butonecarpi():
-    ekran.insert(tr.END,"*")
-def butonebolu():
-    ekran.insert(tr.END,"/")
-
-def butontemizle():
-    ekran.delete(0, tr.END)
-
-def butoneit():
+    eval kullanmaz: sayilar ve dort islem disinda her sey ValueError verir.
+    """
+    metin = metin.replace(",", ".").replace("×", "*").replace("÷", "/").strip()
+    if not metin or len(metin) > EN_FAZLA_KARAKTER:
+        raise ValueError("Gecersiz islem")
+    if any(k not in "0123456789.+-*/() " for k in metin):
+        raise ValueError("Gecersiz karakter")
+    # Python 007 gibi sayilari kabul etmez, bastaki sifirlar atilir.
+    parcalar, sayi = [], ""
+    for k in metin + " ":
+        if k in "0123456789.":
+            sayi += k
+            continue
+        if sayi:
+            parcalar.append(_sayi_duzelt(sayi))
+            sayi = ""
+        parcalar.append(k)
     try:
-        denklem = ekran.get()
-        sonuc = eval(denklem)
-        ekran.delete(0, tr.END)
-        ekran.insert(tr.END, str(sonuc))
-    except:
-        ekran.delete(0, tr.END)
-        ekran.insert(tr.END, "Hata")
+        agac = ast.parse("".join(parcalar).strip(), mode="eval")
+    except SyntaxError:
+        raise ValueError("Gecersiz islem") from None
+    return _coz(agac.body)
 
-ekran = tr.Entry(makine_ekrani, font=("Arial", 24), borderwidth=5, relief="flat", justify="right")
-ekran.grid(row=0, column=0, columnspan=4, sticky="nsew", padx=10, pady=20)
 
-btn_params = {"font": ("Arial", 14), "width": 5, "height": 2}
+def _sayi_duzelt(sayi):
+    """'007' -> '7', '000' -> '0', '.5' -> '0.5'"""
+    if sayi.count(".") > 1 or sayi == ".":
+        raise ValueError("Gecersiz sayi")
+    tam, nokta, kesir = sayi.partition(".")
+    return (tam.lstrip("0") or "0") + nokta + kesir
 
-tr.Button(makine_ekrani, text="C", command=butontemizle, bg="#ff4d4d", fg="white", **btn_params).grid(row=1, column=0, columnspan=2, sticky="nsew")
-tr.Button(makine_ekrani, text="/", command=butonebolu, bg="#eee", **btn_params).grid(row=1, column=2, sticky="nsew")
-tr.Button(makine_ekrani, text="*", command=butonecarpi, bg="#eee", **btn_params).grid(row=1, column=3, sticky="nsew")
 
-tr.Button(makine_ekrani, text="7", command=buton7, **btn_params).grid(row=2, column=0, sticky="nsew")
-tr.Button(makine_ekrani, text="8", command=buton8, **btn_params).grid(row=2, column=1, sticky="nsew")
-tr.Button(makine_ekrani, text="9", command=buton9, **btn_params).grid(row=2, column=2, sticky="nsew")
-tr.Button(makine_ekrani, text="-", command=butoneksi, bg="#eee", **btn_params).grid(row=2, column=3, sticky="nsew")
+def _coz(dugum):
+    if isinstance(dugum, ast.Constant) and type(dugum.value) in (int, float):
+        return dugum.value
+    if isinstance(dugum, ast.BinOp) and type(dugum.op) in ISLEMLER:
+        return ISLEMLER[type(dugum.op)](_coz(dugum.left), _coz(dugum.right))
+    if isinstance(dugum, ast.UnaryOp) and isinstance(dugum.op, (ast.UAdd, ast.USub)):
+        deger = _coz(dugum.operand)
+        return -deger if isinstance(dugum.op, ast.USub) else deger
+    raise ValueError("Gecersiz islem")
 
-tr.Button(makine_ekrani, text="4", command=buton4, **btn_params).grid(row=3, column=0, sticky="nsew")
-tr.Button(makine_ekrani, text="5", command=buton5, **btn_params).grid(row=3, column=1, sticky="nsew")
-tr.Button(makine_ekrani, text="6", command=buton6, **btn_params).grid(row=3, column=2, sticky="nsew")
-tr.Button(makine_ekrani, text="+", command=butonplus, bg="#eee", **btn_params).grid(row=3, column=3, sticky="nsew")
 
-tr.Button(makine_ekrani, text="1", command=buton1, **btn_params).grid(row=4, column=0, sticky="nsew")
-tr.Button(makine_ekrani, text="2", command=buton2, **btn_params).grid(row=4, column=1, sticky="nsew")
-tr.Button(makine_ekrani, text="3", command=buton3, **btn_params).grid(row=4, column=2, sticky="nsew")
-tr.Button(makine_ekrani, text="0", command=buton0, **btn_params).grid(row=4, column=3, sticky="nsew")
+def yaz(sonuc):
+    """0.1+0.2 -> 0.3, 6/2 -> 3"""
+    if isinstance(sonuc, int) and len(str(abs(sonuc))) <= 15:
+        return str(sonuc)
+    metin = f"{sonuc:.12g}"
+    return "0" if metin == "-0" else metin
 
-tr.Button(makine_ekrani, text="=", command=butoneit, bg="#4CAF50", fg="white", **btn_params).grid(row=5, column=0, columnspan=4, sticky="nsew")
 
-form.mainloop()
+class HesapMakinesi:
+    TUSLAR = [
+        ["C", "(", ")", "⌫"],
+        ["7", "8", "9", "/"],
+        ["4", "5", "6", "*"],
+        ["1", "2", "3", "-"],
+        ["0", ".", "=", "+"],
+    ]
+
+    def __init__(self, form):
+        import tkinter as tk
+
+        self.tk = tk
+        self.form = form
+        self.yeni_hesap = False
+        form.title("Hesap Makinesi")
+        form.geometry("320x460")
+        form.minsize(260, 380)
+
+        self.giris_ekrani = tk.Frame(form)
+        self.giris_ekrani.place(relx=0, rely=0, relwidth=1, relheight=1)
+        self.baslat_dugmesi = tk.Button(
+            self.giris_ekrani, text="BAŞLAT", command=self.baslat, font=("Arial", 14), padx=20, pady=10
+        )
+        self.baslat_dugmesi.place(relx=0.5, rely=0.5, anchor="center")
+        self.baslat_dugmesi.focus_set()
+        self.baslat_dugmesi.bind("<Return>", lambda olay: self.baslat())
+
+        self.makine_ekrani = tk.Frame(form)
+        for i in range(4):
+            self.makine_ekrani.grid_columnconfigure(i, weight=1, uniform="sutun")
+        for i in range(1, 6):
+            self.makine_ekrani.grid_rowconfigure(i, weight=1, uniform="satir")
+
+        self.metin = tk.StringVar()
+        self.ekran = tk.Entry(
+            self.makine_ekrani, textvariable=self.metin, font=("Arial", 24), width=1,
+            borderwidth=5, relief="flat", justify="right", state="readonly", readonlybackground="white",
+        )
+        self.ekran.grid(row=0, column=0, columnspan=4, sticky="nsew", padx=10, pady=16)
+
+        renkler = {"C": ("#ff4d4d", "white"), "=": ("#2e7d32", "white")}
+        self.dugmeler = {}
+        for satir, tuslar in enumerate(self.TUSLAR, start=1):
+            for sutun, tus in enumerate(tuslar):
+                zemin, yazi = renkler.get(tus, ("white" if tus in "0123456789." else "#e6e6e6", "black"))
+                dugme = tk.Button(
+                    self.makine_ekrani, text=tus, font=("Arial", 14), bg=zemin, fg=yazi,
+                    takefocus=False, command=lambda t=tus: self.bas(t),
+                )
+                dugme.grid(row=satir, column=sutun, sticky="nsew", padx=1, pady=1)
+                self.dugmeler[tus] = dugme
+
+    def baslat(self):
+        self.giris_ekrani.place_forget()
+        self.makine_ekrani.place(relx=0, rely=0, relwidth=1, relheight=1)
+        self.form.bind("<Key>", self.klavye)
+        self.ekran.focus_set()
+
+    def klavye(self, olay):
+        ozel = {"Return": "=", "KP_Enter": "=", "Escape": "C", "BackSpace": "⌫", "Delete": "C"}
+        tus = ozel.get(olay.keysym, {",": "."}.get(olay.char, olay.char))
+        if tus in self.dugmeler:
+            self.bas(tus)
+            return "break"
+        return None
+
+    def bas(self, tus):
+        if tus == "=":
+            self.esittir()
+            return
+        if tus == "C":
+            self.metin.set("")
+        elif self.yeni_hesap and (tus not in "+-*/" or self.metin.get() in ("Hata", "Sıfıra bölünmez")):
+            # Sonuctan sonra rakam yeni hesap baslatir, islem sonuca devam eder.
+            self.metin.set("" if tus in "⌫+*/)" else tus)
+        elif tus == "⌫":
+            self.metin.set(self.metin.get()[:-1])
+        elif len(self.metin.get()) < EN_FAZLA_KARAKTER:
+            self.metin.set(self.metin.get() + tus)
+        self.yeni_hesap = False
+        self.ekran.xview_moveto(1)
+
+    def esittir(self):
+        if not self.metin.get() or self.yeni_hesap:
+            return
+        try:
+            self.metin.set(yaz(hesapla(self.metin.get())))
+        except ZeroDivisionError:
+            self.metin.set("Sıfıra bölünmez")
+        except (ValueError, OverflowError):
+            self.metin.set("Hata")
+        self.yeni_hesap = True
+
+
+def main():
+    import tkinter as tk
+
+    form = tk.Tk()
+    HesapMakinesi(form)
+    form.mainloop()
+
+
+if __name__ == "__main__":
+    main()
